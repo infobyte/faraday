@@ -406,6 +406,12 @@ def get_db_application_name():
     return (os.environ.get('PGAPPNAME') or os.path.basename(sys.argv[0]))[:63]
 
 
+def max_content_length():
+    """Largest request body Flask accepts, in bytes, or None for no limit."""
+    limit_mb = faraday.server.config.faraday_server.max_content_length_mb
+    return limit_mb * 1024 * 1024 if limit_mb else None
+
+
 def get_engine_options(connection_string=None):
     options = {
         'pool_pre_ping': True,
@@ -524,6 +530,8 @@ def create_app(db_connection_string=None, testing=None, register_extensions_flag
         # The line bellow should not be necessary because of the
         # CustomLoginForm, but i'll include it anyway.
         'SECURITY_MSG_INVALID_PASSWORD': login_failed_message,
+
+        'MAX_CONTENT_LENGTH': max_content_length(),
 
         'SESSION_TYPE': 'filesystem',
         'SESSION_FILE_DIR': faraday.server.config.FARADAY_SERVER_SESSIONS_DIR,

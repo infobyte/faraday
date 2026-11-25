@@ -40,6 +40,9 @@ class FaradayUploadedFile(UploadedFile):
         - file         - The :class:`depot.io.interfaces.StoredFile` instance of the stored file
     """
     max_size = 1024
+    # Only these formats are decoded to build a thumbnail. Any other image is
+    # stored as-is, so attachments never reach Pillow's less common decoders.
+    thumbnail_source_formats = ('PNG', 'JPEG', 'GIF')
     thumbnail_format = 'PNG'
     thumbnail_size = (128, 128)
 
@@ -60,7 +63,7 @@ class FaradayUploadedFile(UploadedFile):
         content = file_from_content(content)
         uploaded_image = None
         try:
-            uploaded_image = Image.open(content)
+            uploaded_image = Image.open(content, formats=self.thumbnail_source_formats)
         except ValidationError:
             flask.abort(400, ValidationError(
                 {

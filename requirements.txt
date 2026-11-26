@@ -25,7 +25,7 @@ filteralchemy-fork>=0.1.0
 flask>=2.3.2,<3.0
 flask-celery-helper>=1.1.0
 flask-classful>=0.16.0
-flask-kvsession-fork>=0.6.4
+flask-kvsession-fork>=0.6.5
 flask-limiter>=2.6.0,<3.0.0
 flask-login>=0.6.0,<0.7.0
 flask-mail>=0.10.0
@@ -69,5 +69,5 @@ tqdm>=4.15.0
 ujson>=5.12.1
 validators>=0.20.0
 webargs>=8.0.0
-werkzeug==2.3.8
+werkzeug>=3.0.6,<3.1
 wtforms>=2.1

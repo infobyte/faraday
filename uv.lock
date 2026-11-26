@@ -1141,7 +1141,7 @@ requires-dist = [
     { name = "flask", specifier = ">=2.3.2,<3.0" },
     { name = "flask-celery-helper", specifier = ">=1.1.0" },
     { name = "flask-classful", specifier = ">=0.16.0" },
-    { name = "flask-kvsession-fork", specifier = ">=0.6.4" },
+    { name = "flask-kvsession-fork", specifier = ">=0.6.5" },
     { name = "flask-limiter", specifier = ">=2.6.0,<3.0.0" },
     { name = "flask-login", specifier = ">=0.6.0,<0.7.0" },
     { name = "flask-mail", specifier = ">=0.10.0" },
@@ -1187,7 +1187,7 @@ requires-dist = [
     { name = "ujson", specifier = ">=5.12.1" },
     { name = "validators", specifier = ">=0.20.0" },
     { name = "webargs", specifier = ">=8.0.0" },
-    { name = "werkzeug", specifier = "==2.3.8" },
+    { name = "werkzeug", specifier = ">=3.0.6,<3.1" },
     { name = "wtforms", specifier = ">=2.1" },
 ]
 provides-extras = ["extras"]
@@ -1286,7 +1286,7 @@ wheels = [
 
 [[package]]
 name = "flask-kvsession-fork"
-version = "0.6.4"
+version = "0.6.5"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "flask" },
@@ -1295,9 +1295,9 @@ dependencies = [
     { name = "six" },
     { name = "werkzeug" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/86/18/cd8e47e67629dbe996dfade3737e2882bfbedc5a30e67ecd75de00695e07/Flask-KVSession-fork-0.6.4.tar.gz", hash = "sha256:709e6a3bcb828fc181e3c26781534ae645409e313db682b7a03b5be1b3fea5c7", size = 38330, upload-time = "2022-03-23T21:04:36.755Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/d6/55/a254189f3c96b507c8f65b445e8f1155736c84054a11c7374af031341e2a/flask_kvsession_fork-0.6.5.tar.gz", hash = "sha256:fb01586218c426839da137d89616e5b06b3d4ed7c24e7a6586720a4677d2198d", size = 42075, upload-time = "2026-11-26T16:29:25.579Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/7e/f5/e47afec85c91188bf5b1f593a100b39b97cfd6d06ceb08a800cafc482b7f/Flask_KVSession_fork-0.6.4-py3-none-any.whl", hash = "sha256:024f52557fb9b70bd1ef21d0888897b33a677972d83986f1bff5621a67505eed", size = 6299, upload-time = "2022-03-23T21:04:35.479Z" },
+    { url = "https://files.pythonhosted.org/packages/c2/98/d1501347eb47557189688cb2de4c1d2e157132601cc472994f19f22753b3/flask_kvsession_fork-0.6.5-py3-none-any.whl", hash = "sha256:1dad55c43e8291946ac949c239e8e8109554bd7c5a09c71317330fb60692671a", size = 6396, upload-time = "2026-11-26T16:29:24.928Z" },
 ]
 
 [[package]]
@@ -3787,14 +3787,14 @@ wheels = [
 
 [[package]]
 name = "werkzeug"
-version = "2.3.8"
+version = "3.0.6"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "markupsafe" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/3d/4b/d746f1000782c89d6c97df9df43ba8f4d126038608843d3560ae88d201b5/werkzeug-2.3.8.tar.gz", hash = "sha256:554b257c74bbeb7a0d254160a4f8ffe185243f52a52035060b761ca62d977f03", size = 819747, upload-time = "2023-11-08T18:37:03.303Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/d4/f9/0ba83eaa0df9b9e9d1efeb2ea351d0677c37d41ee5d0f91e98423c7281c9/werkzeug-3.0.6.tar.gz", hash = "sha256:a8dd59d4de28ca70471a34cba79bed5f7ef2e036a76b3ab0835474246eb41f8d", size = 805170, upload-time = "2024-10-25T18:52:31.688Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/fd/21/0a674dfe66e9df9072c46269c882e9f901d36d987d8ea50ead033a9c1e01/werkzeug-2.3.8-py3-none-any.whl", hash = "sha256:bba1f19f8ec89d4d607a3bd62f1904bd2e609472d93cd85e9d4e178f472c3748", size = 242332, upload-time = "2023-11-08T18:37:01.088Z" },
+    { url = "https://files.pythonhosted.org/packages/6c/69/05837f91dfe42109203ffa3e488214ff86a6d68b2ed6c167da6cdc42349b/werkzeug-3.0.6-py3-none-any.whl", hash = "sha256:1bc0c2310d2fbb07b1dd1105eba2f7af72f322e1e455f2f93c993bee8c8a5f17", size = 227979, upload-time = "2024-10-25T18:52:30.129Z" },
 ]
 
 [[package]]

@@ -1,4 +1,4 @@
 {
   "level": "community",
-  "md": "[MOD] Update Pillow, python-socketio and python-engineio to fix known vulnerabilities, limit request bodies to `max_content_length_mb` (1 GB by default) and only decode PNG, JPEG and GIF attachments to build thumbnails. #8653"
+  "md": "[MOD] Update dependencies with known vulnerabilities, limit request bodies to `max_content_length_mb` (1 GB by default) and restrict which image formats are decoded for attachments and report logos. #8653"
 }

@@ -19,6 +19,9 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && rm -rf /var/lib/apt/lists/* /tmp/* \
     && chmod +x /entrypoint.sh
 
+# The base image ships setuptools with a vulnerable vendored jaraco.context
+RUN pip install --no-cache-dir --upgrade "setuptools>=80.10.2,<81"
+
 # Install uv (pinned version)
 COPY --from=ghcr.io/astral-sh/uv:0.6.6 /uv /usr/local/bin/uv
 

@@ -409,7 +409,7 @@ def get_db_application_name():
 def max_content_length():
     """Largest request body Flask accepts, in bytes, or None for no limit."""
     limit_mb = faraday.server.config.faraday_server.max_content_length_mb
-    return limit_mb * 1024 * 1024 if limit_mb else None
+    return limit_mb * 1024 * 1024 if limit_mb and limit_mb > 0 else None
 
 
 def get_engine_options(connection_string=None):

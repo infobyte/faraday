@@ -4412,7 +4412,8 @@ VulnerabilityGeneric.creator_command_id = column_property(
     .where(CommandObject.object_type == 'vulnerability')
     .where(CommandObject.object_id == VulnerabilityGeneric.id)
     .where(CommandObject.workspace_id == VulnerabilityGeneric.workspace_id)
-    .order_by(asc(CommandObject.create_date))
+    # Commands linked in the same transaction share create_date: the id keeps the first one
+    .order_by(asc(CommandObject.create_date), asc(CommandObject.id))
     .limit(1)
     .correlate(VulnerabilityGeneric)
     .scalar_subquery(),
@@ -4425,7 +4426,7 @@ VulnerabilityGeneric.creator_command_tool = column_property(
     .where(CommandObject.object_type == 'vulnerability')
     .where(CommandObject.object_id == VulnerabilityGeneric.id)
     .where(CommandObject.workspace_id == VulnerabilityGeneric.workspace_id)
-    .order_by(asc(CommandObject.create_date))
+    .order_by(asc(CommandObject.create_date), asc(CommandObject.id))
     .limit(1)
     .correlate(VulnerabilityGeneric)
     .scalar_subquery(),

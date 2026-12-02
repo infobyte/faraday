@@ -129,3 +129,9 @@ class TestFilterPagination:
         res = test_client.get(filter_url(workspace, offset=0, limit=2))
 
         assert res.json['count'] == len(tied_vulns)
+
+    @pytest.mark.parametrize('page', [{'offset': -1, 'limit': 2}, {'offset': 0, 'limit': -1}])
+    def test_negative_page_is_a_bad_request(self, test_client, workspace, tied_vulns, page):
+        res = test_client.get(filter_url(workspace, **page))
+
+        assert res.status_code == 400

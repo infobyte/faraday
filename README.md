@@ -196,3 +196,4 @@ check out the documentation [here](https://api.faradaysec.com/).
 * Twitter: [@faradaysec](https://twitter.com/faradaysec)
 * Discord: [Join our server](https://discord.gg/44zh8z8ueH)
 * Try one of our [Demos](https://cloud.faradaysec.com/cloud/trial/request)
+* Open-source vulnerability MCP (zero-key) - [OSV Supply Chain Vulnerabilities MCP](https://mcpstamp.com/free-servers/osv-supply-chain-vulnerabilities-mcp/) ([source](https://github.com/theluckystrike/osv-supply-chain-vulnerabilities-mcp))

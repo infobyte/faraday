@@ -39,7 +39,8 @@ DATETIME_FORMAT = '%Y-%m-%dT%H:%M:%S.%f%z'
 
 logger = logging.getLogger(__name__)
 
-SENSITIVE_FILTER_FIELDS = frozenset({'password', 'token', '_otp_secret', 'fs_uniquifier', 'session_id', 'access_token'})
+SENSITIVE_FILTER_FIELDS = frozenset({'password', 'token', '_otp_secret', 'fs_uniquifier', 'session_id', 'access_token',
+                                     'dispatcher_id'})
 
 # Sensitive columns of the view's own model that order_by may still use (e.g.
 # Credential.password, which the credential view already returns). Set by

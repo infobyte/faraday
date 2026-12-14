@@ -263,8 +263,8 @@ class TestLogin:
             session.commit()
 
             credentials = b"alice:passguord"
-            b64credentials = base64.b64encode(credentials)
-            headers = {'Authorization': b'Basic ' + b64credentials}
+            b64credentials = base64.b64encode(credentials).decode()
+            headers = {'Authorization': 'Basic ' + b64credentials}
 
             response = test_client.get('/v3/ws/wonderland', headers=headers)
             assert response.status_code == 200

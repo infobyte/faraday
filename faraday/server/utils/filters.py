@@ -465,8 +465,9 @@ class FilterSchema(Schema):
     filters = fields.Nested("FlaskRestlessSchema")
     order_by = fields.List(fields.Nested(FlaskRestlessOrderFieldSchema))
     group_by = fields.List(fields.Nested(FlaskRestlessGroupFieldSchema))
-    limit = fields.Integer()
-    offset = fields.Integer()
+    # Postgres rejects a negative LIMIT/OFFSET: catch it here as a bad request
+    limit = fields.Integer(validate=validate.Range(min=0))
+    offset = fields.Integer(validate=validate.Range(min=0))
     columns = fields.List(fields.String())
 
     @post_load

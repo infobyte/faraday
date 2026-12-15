@@ -89,12 +89,13 @@ class TestRunStatusAuthorization:
 
     def test_an_unauthenticated_client_cannot_change_an_execution(self, app, session, running_execution):
         client = socketio.test_client(app, namespace='/dispatcher')
+        original_message = running_execution.message
 
         report_status(client, running_execution, running=False, successful=True, message='forged')
 
         execution = reload(session, running_execution)
         assert (execution.running, execution.successful, execution.message, execution.end_date) == \
-            (True, None, running_execution.message, None)
+            (True, None, original_message, None)
 
     def test_an_agent_cannot_change_an_execution_of_another_agent(self, app, test_client, session,
                                                                    running_execution):
@@ -102,12 +103,13 @@ class TestRunStatusAuthorization:
         rogue_executor = ExecutorFactory.create(agent=rogue)
         session.commit()
         client = join(app, test_client, session, rogue, rogue_executor)
+        original_message = running_execution.message
 
         report_status(client, running_execution, running=False, successful=True, message='forged')
 
         execution = reload(session, running_execution)
         assert (execution.running, execution.message, execution.end_date) == \
-            (True, running_execution.message, None)
+            (True, original_message, None)
 
     def test_only_the_executions_of_the_agent_change_in_a_mixed_report(self, app, test_client, session,
                                                                         dispatcher, running_execution):

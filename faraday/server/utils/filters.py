@@ -39,7 +39,8 @@ DATETIME_FORMAT = '%Y-%m-%dT%H:%M:%S.%f%z'
 
 logger = logging.getLogger(__name__)
 
-SENSITIVE_FILTER_FIELDS = frozenset({'password', 'token', '_otp_secret', 'fs_uniquifier', 'session_id', 'access_token'})
+SENSITIVE_FILTER_FIELDS = frozenset({'password', 'token', '_otp_secret', 'fs_uniquifier', 'session_id', 'access_token',
+                                     'dispatcher_id'})
 
 # Sensitive columns of the view's own model that order_by may still use (e.g.
 # Credential.password, which the credential view already returns). Set by
@@ -465,8 +466,9 @@ class FilterSchema(Schema):
     filters = fields.Nested("FlaskRestlessSchema")
     order_by = fields.List(fields.Nested(FlaskRestlessOrderFieldSchema))
     group_by = fields.List(fields.Nested(FlaskRestlessGroupFieldSchema))
-    limit = fields.Integer()
-    offset = fields.Integer()
+    # Postgres rejects a negative LIMIT/OFFSET: catch it here as a bad request
+    limit = fields.Integer(validate=validate.Range(min=0))
+    offset = fields.Integer(validate=validate.Range(min=0))
     columns = fields.List(fields.String())
 
     @post_load

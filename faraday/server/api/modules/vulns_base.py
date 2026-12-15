@@ -719,6 +719,29 @@ def _truncate_large_fields(vulns, limit=100):
                 vuln[field] = value[:limit] + '...'
 
 
+def _page_ids_query(query):
+    """Same filters and order as ``query``, selecting only the vuln id.
+
+    LIMIT/OFFSET go on this query: Postgres still walks every skipped row, but
+    without the joins and the correlated subqueries of the full row. The id is
+    the last sort key so rows that tie on the requested order keep their place
+    between pages.
+    """
+    return (query.enable_eagerloads(False)
+            .with_entities(VulnerabilityGeneric.id)
+            .order_by(VulnerabilityGeneric.id))
+
+
+def _load_page(query, ids):
+    """Full rows of ``query`` for ``ids``, in the order of ``ids``."""
+    ids = list(dict.fromkeys(ids))  # a to-many filter join can repeat an id
+    if not ids:
+        return []
+    rows = query.limit(None).offset(None).order_by(None).filter(VulnerabilityGeneric.id.in_(ids)).all()
+    by_id = {vuln.id: vuln for vuln in rows}
+    return [by_id[vuln_id] for vuln_id in ids if vuln_id in by_id]
+
+
 class VulnerabilityView(
     PaginatedMixin,
     FilterAlchemyMixin,
@@ -1379,10 +1402,9 @@ class VulnerabilityView(
             except DataError as e:
                 logger.warning("DataError on vuln count query: %s", e)
                 abort(HTTP_BAD_REQUEST, "Invalid filters")
-            if limit:
-                vulns = vulns.limit(limit)
-            if offset:
-                vulns = vulns.offset(offset)
+            if limit or offset:
+                ids_query = _page_ids_query(vulns).limit(limit or None).offset(offset or None)
+                vulns = _load_page(vulns, [vuln_id for (vuln_id,) in ids_query])
 
             vulns = self.schema_class_dict['VulnerabilityWeb'](**marshmallow_params).dump(vulns)
             if exclude_list is None:
@@ -1824,7 +1846,11 @@ class VulnerabilityView(
 
     def _paginate(self, query, hard_limit=0):
         limit = get_settings("query_limits").vuln_query_limit
-        return super()._paginate(query, hard_limit=limit)
+        if self.per_page_parameter_name not in request.args and not limit:
+            # Not paginated: the caller gets the whole query back
+            return super()._paginate(query, hard_limit=limit)
+        id_rows, pagination_metadata = super()._paginate(_page_ids_query(query), hard_limit=limit)
+        return _load_page(query, [vuln_id for (vuln_id,) in id_rows]), pagination_metadata
 
 
 VulnerabilityView.register(vulns_api)

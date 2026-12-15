@@ -229,6 +229,23 @@ class TestPendingAgentAPI:
         assert detail['dispatcher_id'] is None
         assert listed['dispatcher_id'] is None
 
+    @pytest.mark.parametrize('query', [
+        {"group_by": [{"field": "dispatcher_id"}]},
+        {"filters": [{"name": "dispatcher_id", "op": "like", "val": "%"}]},
+        {"filters": [{"name": "dispatcher_id", "op": "is_not_null", "val": ""}]},
+        {"order_by": [{"field": "dispatcher_id", "direction": "asc"}]},
+    ])
+    def test_the_dispatcher_id_cannot_be_read_through_the_filter(self, test_client, session, app, query):
+        AgentFactory.create(dispatcher_id='Xk3mP9qR2sT7vW1yZ4bC6d')
+        session.commit()
+        other = create_user(app, session, 'other', 'other@test.com', 'password', role='pentester')
+        login_as(test_client, other)
+
+        res = test_client.get(f'/v3/agents/filter?q={urllib.parse.quote(json.dumps(query))}')
+
+        assert res.status_code == 400
+        assert 'Xk3mP9qR2sT7vW1yZ4bC6d' not in res.get_data(as_text=True)
+
     def test_the_dispatcher_id_is_visible_to_an_admin(self, test_client, session, app):
         created = self.create_pending(test_client).json
         admin = create_user(app, session, 'admin2', 'admin2@test.com', 'password', role='admin')

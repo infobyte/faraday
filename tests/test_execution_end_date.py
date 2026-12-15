@@ -10,24 +10,35 @@ import pytest
 
 from faraday.server.extensions import socketio
 from faraday.server.models import AgentExecution
-from faraday.server.websockets.dispatcher import DispatcherNamespace
 from tests.factories import AgentExecutionFactory, AgentFactory, ExecutorFactory
 
 
-@pytest.fixture
-def dispatcher():
-    return DispatcherNamespace('/dispatcher')
+def join(app, test_client, session, agent, executor):
+    token = test_client.post('/v3/agent_websocket_token',
+                             headers={"Authorization": f"Agent {agent.token}"}).json['token']
+    client = socketio.test_client(app, namespace='/dispatcher')
+    # Joining with the agent's executor, otherwise it's deleted along with its executions
+    client.emit("join_agent", {"token": token, "executors": [{"executor_name": executor.name, "args": {}}]},
+                namespace='/dispatcher')
+    return client
 
 
 @pytest.fixture
 def running_execution(session):
-    execution = AgentExecutionFactory.create(running=True, successful=None, end_date=None)
+    agent = AgentFactory.create(token='run-status-agent')
+    executor = ExecutorFactory.create(agent=agent)
+    execution = AgentExecutionFactory.create(executor=executor, running=True, successful=None, end_date=None)
     session.commit()
     return execution
 
 
-def report_status(dispatcher, execution, **status):
-    dispatcher.on_run_status(json.dumps({'execution_ids': [execution.id], **status}))
+@pytest.fixture
+def dispatcher(app, test_client, session, running_execution):
+    return join(app, test_client, session, running_execution.executor.agent, running_execution.executor)
+
+
+def report_status(client, execution, **status):
+    client.emit("run_status", json.dumps({'execution_ids': [execution.id], **status}), namespace='/dispatcher')
 
 
 def reload(session, execution):
@@ -72,6 +83,57 @@ class TestRunStatusEndDate:
         client.disconnect(namespace='/dispatcher')
 
         assert reload(session, execution).end_date is not None
+
+
+class TestRunStatusAuthorization:
+
+    def test_an_unauthenticated_client_cannot_change_an_execution(self, app, session, running_execution):
+        client = socketio.test_client(app, namespace='/dispatcher')
+        original_message = running_execution.message
+
+        report_status(client, running_execution, running=False, successful=True, message='forged')
+
+        execution = reload(session, running_execution)
+        assert (execution.running, execution.successful, execution.message, execution.end_date) == \
+            (True, None, original_message, None)
+
+    def test_an_agent_cannot_change_an_execution_of_another_agent(self, app, test_client, session,
+                                                                   running_execution):
+        rogue = AgentFactory.create(token='rogue-agent')
+        rogue_executor = ExecutorFactory.create(agent=rogue)
+        session.commit()
+        client = join(app, test_client, session, rogue, rogue_executor)
+        original_message = running_execution.message
+
+        report_status(client, running_execution, running=False, successful=True, message='forged')
+
+        execution = reload(session, running_execution)
+        assert (execution.running, execution.message, execution.end_date) == \
+            (True, original_message, None)
+
+    def test_only_the_executions_of_the_agent_change_in_a_mixed_report(self, app, test_client, session,
+                                                                        dispatcher, running_execution):
+        other = AgentExecutionFactory.create(running=True, successful=None, end_date=None)
+        session.commit()
+
+        dispatcher.emit("run_status", json.dumps({'execution_ids': [running_execution.id, other.id],
+                                                  'running': False, 'successful': True}),
+                         namespace='/dispatcher')
+
+        assert reload(session, running_execution).running is False
+        assert reload(session, other).running is True
+
+    @pytest.mark.parametrize('execution_ids', ['1', [True], ['1'], {'id': 1}])
+    def test_invalid_execution_ids_are_ignored(self, session, dispatcher, running_execution, execution_ids):
+        dispatcher.emit("run_status", json.dumps({'execution_ids': execution_ids, 'running': False}),
+                        namespace='/dispatcher')
+
+        assert reload(session, running_execution).running is True
+
+    def test_a_malformed_payload_is_ignored(self, session, dispatcher, running_execution):
+        dispatcher.emit("run_status", "not json", namespace='/dispatcher')
+
+        assert reload(session, running_execution).running is True
 
 
 @pytest.mark.usefixtures('logged_user')

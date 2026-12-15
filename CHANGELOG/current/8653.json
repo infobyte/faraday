@@ -1,4 +1,0 @@
-{
-  "level": "community",
-  "md": "[MOD] Update dependencies with known vulnerabilities, limit request bodies to `max_content_length_mb` (1 GB by default) and restrict which image formats are decoded for attachments and report logos. #8653"
-}

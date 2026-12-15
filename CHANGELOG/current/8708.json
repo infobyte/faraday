@@ -1,4 +1,0 @@
-{
-  "level": "community",
-  "md": "[FIX] The agents filter no longer lets users filter, group or order by the dispatcher id of pending agents. #8708"
-}

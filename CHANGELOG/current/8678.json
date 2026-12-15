@@ -1,4 +1,0 @@
-{
-  "level": "community",
-  "md": "[FIX] Speed up deep pages of the vulnerability list and filter endpoints by loading only the ids of the requested page first. #8678"
-}

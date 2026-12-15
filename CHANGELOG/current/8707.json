@@ -1,4 +1,0 @@
-{
-  "level": "community",
-  "md": "[FIX] Only a joined agent can report the run status of an execution, and only for its own executors. #8707"
-}

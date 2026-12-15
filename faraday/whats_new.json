@@ -2,9 +2,48 @@
   "changelogUrl": "https://docs.faradaysec.com/RELEASE",
   "versions": [
     {
+      "id": "5.26.1",
+      "label": "5.26.1",
+      "releaseDate": "2026-12-15",
+      "items": [
+        {
+          "id": "1",
+          "type": "improvement",
+          "title": "Stronger Protection for Your Runners",
+          "description": "This release hardens how Faraday handles runners and their executions, closing access gaps and adding safeguards against abuse. We also updated core dependencies to patch known vulnerabilities. We recommend updating as soon as possible.",
+          "license": null,
+          "link": null
+        },
+        {
+          "id": "2",
+          "type": "new",
+          "title": "Give FaradAI the Full Picture",
+          "description": "Goals and instructions for FaradAI are no longer capped at 256 characters. Write detailed, multi-step instructions of up to 8,192 characters and launch them straight from Connectors and Security Scanners.",
+          "license": null,
+          "link": null
+        },
+        {
+          "id": "3",
+          "type": "improvement",
+          "title": "Faster Vulnerability Lists at Scale",
+          "description": "Large workspaces now load vulnerability lists much faster, even when you filter by status or page through hundreds of thousands of findings via the API.",
+          "license": null,
+          "link": null
+        },
+        {
+          "id": "4",
+          "type": "fix",
+          "title": "Users View Back on Track",
+          "description": "The Users view no longer goes blank after a session expires. If something fails while loading, you'll now see a clear error message instead.",
+          "license": null,
+          "link": null
+        }
+      ]
+    },
+    {
       "id": "5.26",
       "label": "5.26",
-      "releaseDate": "2026-11-27",
+      "releaseDate": "2026-11-26",
       "items": [
         {
           "id": "1",
@@ -127,41 +166,6 @@
             "label": "Install from here",
             "url": "https://chromewebstore.google.com/detail/capture-to-faraday/blhnijfpcfadfighpakklaiegajkhdic?pli=1"
           }
-        }
-      ]
-    },
-    {
-      "id": "5.24",
-      "label": "5.24",
-      "releaseDate": "2026-09-03",
-      "items": [
-        {
-          "id": "1",
-          "type": "new",
-          "title": "Work Faster with Keyboard Shortcuts\"",
-          "description": "Navigate faster with a new platform-wide keyboard shortcuts system; save, cancel, and switch tabs without leaving the keyboard. Press ⌘/ (Ctrl+/) anytime to see the shortcuts available in your current context.",
-          "license": null,
-          "link": {
-            "type": "doc",
-            "label": "See documentation",
-            "url": "https://docs.faradaysec.com/Shortcuts/"
-          }
-        },
-        {
-          "id": "2",
-          "type": "new",
-          "title": "New role: Workspace Administrator",
-          "description": "A new built-in role, alongside Administrator, Asset Owner, Pentester, and Client, lets users manage workspaces (create, edit, archive, block, assign users) without full instance-wide admin permissions. Access is scoped only to workspaces where they're an assignee.",
-          "license": "corporate",
-          "link": null
-        },
-        {
-          "id": "3",
-          "type": "improvement",
-          "title": "Weekly Reports, Now in Executive Reports",
-          "description": "Manage your weekly workspace report subscriptions from the Executive Reports section; toggle subscriptions for any workspace in one click. Plus, the last 10 generated reports are now saved and downloadable directly from this view, so you're covered even if an email gets lost or your address isn't configured.",
-          "license": "professional",
-          "link": null
         }
       ]
     }

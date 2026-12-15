@@ -144,9 +144,22 @@ class DispatcherNamespace(Namespace):
         logger.info("Disconnecting agent %s with id %s", agent.name, agent.id)
 
     def on_run_status(self, data):
+        # Only a joined agent may report, and only on executions of its own executors
+        agent = Agent.query.filter(Agent.sid == request.sid).first()
+        if not agent:
+            logger.warning("Run status received from an unknown agent. SID %s", request.sid)
+            return
+        data = _load_payload(data)
+        if data is None:
+            logger.warning("Invalid run status message from agent %s", agent.id)
+            return
         logger.info(data)
-        data = json.loads(data)
         execution_ids = data.get("execution_ids", [])
+        if not isinstance(execution_ids, list) or not all(
+                isinstance(execution_id, int) and not isinstance(execution_id, bool)
+                for execution_id in execution_ids):
+            logger.warning("Invalid execution IDs from agent %s", agent.id)
+            return
         if not execution_ids:
             logger.error("No execution IDs provided")
             return
@@ -170,7 +183,12 @@ class DispatcherNamespace(Namespace):
             update_values["end_date"] = func.coalesce(AgentExecution.end_date, _utc_now())
 
         # Update AgentExecution in bulk
-        db.session.query(AgentExecution).filter(AgentExecution.id.in_(execution_ids)).update(
+        db.session.query(AgentExecution).filter(
+            AgentExecution.id.in_(execution_ids),
+            AgentExecution.executor_id.in_(
+                db.session.query(Executor.id).filter(Executor.agent_id == agent.id)
+            ),
+        ).update(
             update_values, synchronize_session=False
         )
         db.session.commit()

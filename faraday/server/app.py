@@ -46,6 +46,7 @@ from flask_sqlalchemy.record_queries import get_recorded_queries as get_debug_qu
 from simplekv.decorator import PrefixDecorator
 from simplekv.fs import FilesystemStore
 from sqlalchemy.pool import QueuePool
+from werkzeug.middleware.proxy_fix import ProxyFix
 from wtforms import StringField, ValidationError
 from wtforms.validators import DataRequired
 
@@ -340,9 +341,13 @@ def save_new_agent_creation_token_secret():
 
 
 def request_user_ip():
-    if not request.environ.get('HTTP_X_FORWARDED_FOR'):
-        return request.environ.get('REMOTE_ADDR', None)
-    return request.environ.get('HTTP_X_FORWARDED_FOR', None)
+    """Address of the client, for the audit log.
+
+    X-Forwarded-For is never read here: the client can write anything in it. Behind
+    the proxies trusted with `forwarded_for_index`, ProxyFix has already put the
+    address they report in `remote_addr`.
+    """
+    return request.remote_addr
 
 
 def expire_session(app, user):
@@ -448,6 +453,16 @@ def create_app(db_connection_string=None, testing=None, register_extensions_flag
 
     ui_dir = Path(__file__).parent / 'www'
     app = CustomFlask(__name__, static_folder=ui_dir.as_posix(), static_url_path='/')
+    # Only the client address is taken from the proxies, and only from as many as
+    # are configured: 0 (the default) keeps the address of the connection.
+    app.wsgi_app = ProxyFix(
+        app.wsgi_app,
+        x_for=faraday.server.config.faraday_server.forwarded_for_index,
+        x_proto=0,
+        x_host=0,
+        x_port=0,
+        x_prefix=0,
+    )
 
     @app.errorhandler(404)
     @app.route('/', defaults={'text': ''})

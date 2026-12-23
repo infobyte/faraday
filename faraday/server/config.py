@@ -153,6 +153,9 @@ class FaradayServerConfigObject(ConfigSection):
         self.api_token_expiration = 86400  # Default as 24 hs
         self.agent_registration_secret = None
         self.agent_token_expiration = 60  # Default as 1 min
+        # Proxies in front of the server whose X-Forwarded-For is trusted for the client address.
+        # 0 trusts none: the client is the address of the connection.
+        self.forwarded_for_index = 0
         self.debug = False
         self.delete_report_after_process = True
         self.celery_enabled = True

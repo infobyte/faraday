@@ -33,3 +33,5 @@ def generate_nginx_config(fqdn, port, ws_port, ssl_certificate, ssl_key, multite
                                     'multitenant_url': multitenant_url})
         click.echo("NGINX Config\n#####################################\n\n")
         click.echo(output)
+        click.echo("\nSet forwarded_for_index = 1 in the [faraday_server] section of server.ini "
+                   "so the audit log records the client address instead of nginx's.")

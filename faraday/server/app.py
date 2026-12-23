@@ -46,7 +46,6 @@ from flask_sqlalchemy.record_queries import get_recorded_queries as get_debug_qu
 from simplekv.decorator import PrefixDecorator
 from simplekv.fs import FilesystemStore
 from sqlalchemy.pool import QueuePool
-from werkzeug.middleware.proxy_fix import ProxyFix
 from wtforms import StringField, ValidationError
 from wtforms.validators import DataRequired
 
@@ -70,6 +69,7 @@ from faraday.server.utils.ping import ping_home_background_task
 from faraday.server.utils.command import run_failed_command_stats_inline
 from faraday.server.utils.reports_processor import reports_manager_background_task
 from faraday.server.utils.invalid_chars import remove_null_characters
+from faraday.server.utils.proxy_fix import CheckedProxyFix
 from faraday.server.utils.logger import LOGGING_HANDLERS
 from faraday.server.websockets.dispatcher import remove_sid
 from faraday.settings import load_settings
@@ -455,7 +455,7 @@ def create_app(db_connection_string=None, testing=None, register_extensions_flag
     app = CustomFlask(__name__, static_folder=ui_dir.as_posix(), static_url_path='/')
     # Only the client address is taken from the proxies, and only from as many as
     # are configured: 0 (the default) keeps the address of the connection.
-    app.wsgi_app = ProxyFix(
+    app.wsgi_app = CheckedProxyFix(
         app.wsgi_app,
         x_for=faraday.server.config.faraday_server.forwarded_for_index,
         x_proto=0,

@@ -1,4 +1,4 @@
 {
   "level": "community",
-  "md": "[FIX] Stop trusting a client-supplied X-Forwarded-For in the audit log. Set `forwarded_for_index = 1` behind the nginx of `faraday-manage generate-nginx-config` to log the client address. #8744"
+  "md": "[FIX] Stop trusting a client-supplied X-Forwarded-For in the audit log. Set `forwarded_for_index = 1` behind the nginx of `faraday-manage generate-nginx-config` to log the client address; the server warns when it finds fewer proxies than configured. #8744"
 }

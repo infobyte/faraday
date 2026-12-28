@@ -1,3 +1,4 @@
+import hashlib
 import json
 import time
 from datetime import datetime, timedelta
@@ -44,6 +45,38 @@ from faraday.server.debouncer import (
 )
 
 logger = get_task_logger(__name__)
+
+IMPORT_INCOMPLETE_WARNING = ("Some assets or vulnerabilities could not be imported. "
+                             "Check the server logs for details.")
+# A task with acks_late is delivered again if its worker dies while running it. A task
+# that exhausts the memory would otherwise kill the worker forever.
+MAX_IMPORT_ATTEMPTS = 3
+IMPORT_ATTEMPTS_TTL = 60 * 60 * 24
+
+
+def mark_import_incomplete(command_id):
+    db.session.query(Command).filter(Command.id == command_id).update(
+        {Command.warnings: IMPORT_INCOMPLETE_WARNING}, synchronize_session=False
+    )
+    db.session.commit()
+
+
+def import_attempts_key(task_name, command_id, hosts):
+    # Built from the content of the message, which is the same when it is delivered again.
+    # self.request can't be used: flask_celery leaves it empty inside the task.
+    digest = hashlib.sha256()
+    # Encoded in chunks to not hold a second copy of a huge host in memory
+    for chunk in json.JSONEncoder(sort_keys=True, default=str).iterencode(hosts):
+        digest.update(chunk.encode())
+    return f"{faraday_server.celery_queue_prefix or ''}import_attempts:{task_name}:{command_id}:{digest.hexdigest()}"
+
+
+def count_import_attempt(key):
+    """Count one more attempt to run an import task. False when it has to give up."""
+    client = get_redis_client()
+    attempts = client.incr(key)
+    client.expire(key, IMPORT_ATTEMPTS_TTL)
+    return attempts <= MAX_IMPORT_ATTEMPTS
 
 
 FINALIZE_MAX_POLLS = 360  # ~1h at the 10s poll interval; cap so a lost task can't poll forever
@@ -115,7 +148,8 @@ def on_success_process_report_task(results, command_id=None):
 
     # Per-batch: per-host vulnerability stats must run for every batch.
     for result in results:
-        if result.get('created'):
+        # A redelivered task finds the vulns it had already created and counts them as updated
+        if result.get('created') or result.get('updated'):
             calc_vulnerability_stats.delay(result['host_id'])
 
     # Debounce the finalization so it runs once per command after all batches settle.
@@ -137,11 +171,23 @@ def on_chord_error(request, exc, *args, **kwargs):
         command = db.session.query(Command).filter(Command.id == command_id).first()
         command.end_date = datetime.utcnow()
         db.session.commit()
+        mark_import_incomplete(command_id)
     logger.error(f'Task {request.id} raised error: {exc}')
 
 
 @celery.task(acks_late=True)
 def process_report_task(workspace_id: int, command: dict, hosts):
+    attempts_key = import_attempts_key('report', command['id'], hosts)
+    if not count_import_attempt(attempts_key):
+        logger.error("Giving up on importing %s hosts of command %s after %s attempts",
+                     len(hosts), command['id'], MAX_IMPORT_ATTEMPTS)
+        mark_import_incomplete(command['id'])
+        db.session.query(Command).filter(Command.id == command['id']).update(
+            {Command.end_date: datetime.utcnow()}, synchronize_session=False
+        )
+        db.session.commit()
+        return None
+
     callback_kwargs = {'command_id': command['id']}
     callback = on_success_process_report_task.subtask(kwargs=callback_kwargs).on_error(on_chord_error.subtask(kwargs={'command_id': command['id']}))
     g = [create_host_task.s(workspace_id, command, host) for host in hosts]
@@ -164,6 +210,7 @@ def process_report_task(workspace_id: int, command: dict, hosts):
         )
         db.session.commit()
 
+    get_redis_client().delete(attempts_key)
     return ret
 
 
@@ -211,6 +258,12 @@ def create_host_task(workspace_id, command: dict, host):
     created_objects = {}
     if hasattr(db.engine, 'dispose'):
         db.engine.dispose()
+    attempts_key = import_attempts_key('host', command['id'], [host])
+    if not count_import_attempt(attempts_key):
+        # Return instead of raising so the chord of the other hosts still finishes
+        logger.error("Giving up on host %s after %s attempts", host.get('ip'), MAX_IMPORT_ATTEMPTS)
+        _handle_incomplete_host(workspace_id, command['id'], host.get('ip'))
+        return created_objects
     start_time = time.time()
     workspace = Workspace.query.filter_by(id=workspace_id).first()
     if not workspace:
@@ -222,12 +275,22 @@ def create_host_task(workspace_id, command: dict, host):
         created_objects = _create_host(workspace, host, command)
     except Exception as e:
         logger.error("Could not create host %s", e)
-        # TODO: update command warnings with host failed/errors
-        return created_objects
-    logger.info(f"Created {created_objects}")
-    # TODO: Instead of created objects, return warnings/errors/created associated to host
-    # {'host_ip_1', 'created', 'host_ip_2': 'Failed with bla'}
+        db.session.rollback()
+        _handle_incomplete_host(workspace_id, command['id'], host.get('ip'))
+    else:
+        if created_objects['vulns_failed']:
+            mark_import_incomplete(command['id'])
+        logger.info(f"Created {created_objects}")
+    get_redis_client().delete(attempts_key)
     return created_objects
+
+
+def _handle_incomplete_host(workspace_id, command_id, ip):
+    mark_import_incomplete(command_id)
+    # Some of its vulns may have been created, and its stats have to count them
+    host = Host.query.filter_by(workspace_id=workspace_id, ip=ip).first()
+    if host:
+        calc_vulnerability_stats.delay(host.id)
 
 
 @celery.task(ignore_result=False)

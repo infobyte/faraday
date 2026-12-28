@@ -60,7 +60,8 @@ class TestListGlobalCommandView(ReadOnlyAPITests):
                 'import_source',
                 'creator',
                 'metadata',
-                'tasks'
+                'tasks',
+                'warnings'
             ]
             assert set(object_properties) == set(command['value'].keys())
 

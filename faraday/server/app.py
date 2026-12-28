@@ -21,7 +21,6 @@ from random import SystemRandom
 
 
 # Related third party imports
-import bleach
 import flask
 import flask_login
 import jwt
@@ -391,7 +390,7 @@ def user_logged_in_successful(app, user):
 
 
 def uia_username_mapper(identity):
-    return bleach.clean(identity, strip=True)
+    return identity
 
 
 def get_prefixed_url(app, url):

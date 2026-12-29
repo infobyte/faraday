@@ -438,20 +438,23 @@ def _create_host(ws, host_data, command: dict):
 def _create_vulns(ws, parent, vulns_data, command: dict, create_vuln):
     """Create the vulns of a host or a service in batches and return the counters.
 
-    A batch that fails to be inserted is counted in vulns_failed and the next ones are
-    still created. Some of its vulns may be stored if it failed while saving their
-    relationships.
+    A vuln that fails to be built is skipped and a batch that fails to be inserted is
+    discarded. Both are counted in vulns_failed and the rest are still created. Some
+    vulns of a failed batch may be stored if it failed while saving their relationships.
     """
     counters = {'created': 0, 'updated': 0, 'vulns_failed': 0}
     for start in range(0, len(vulns_data), VULNS_BATCH_SIZE):
         batch = vulns_data[start:start + VULNS_BATCH_SIZE]
-        rows, processed_data = _build_vulns_batch(ws, parent, batch, command, create_vuln)
+        rows, processed_data, skipped = _build_vulns_batch(ws, parent, batch, command, create_vuln)
+        counters['vulns_failed'] += skipped
+        if not rows:
+            continue
         try:
             result = insert_vulnerabilities(rows, processed_data, workspace_id=ws.id)
         except Exception as e:
             db.session.rollback()
-            logger.exception("Could not insert a batch of %s vulns", len(batch), exc_info=e)
-            counters['vulns_failed'] += len(batch)
+            logger.exception("Could not insert a batch of %s vulns", len(rows), exc_info=e)
+            counters['vulns_failed'] += len(rows)
             continue
         counters['created'] += result['created']
         counters['updated'] += result['updated']
@@ -464,9 +467,18 @@ def _create_vulns(ws, parent, vulns_data, command: dict, create_vuln):
 def _build_vulns_batch(ws, parent, batch, command: dict, create_vuln):
     rows = {}
     processed_data = {}
+    skipped = 0
     for vuln_data in batch:
         logger.debug("Creating vulnerability %s", vuln_data)
-        vuln_processed_data, vuln_id = create_vuln(ws, parent, vuln_data, command)
+        try:
+            vuln_processed_data, vuln_id = create_vuln(ws, parent, vuln_data, command)
+        except Exception as e:
+            # Building a vuln queries the database, so the failure may have left the
+            # transaction aborted
+            db.session.rollback()
+            logger.warning("Skipping vulnerability for %s %s: %s", type(parent).__name__.lower(), parent.id, e)
+            skipped += 1
+            continue
         row = vuln_processed_data[vuln_id]['vuln_data']
         # Postgres rejects a statement that upserts the same vuln twice
         key = _vuln_unique_key(row)
@@ -475,7 +487,7 @@ def _build_vulns_batch(ws, parent, batch, command: dict, create_vuln):
             processed_data.update(vuln_processed_data)
         else:
             _merge_repeated_vuln(processed_data[rows[key]['id']], rows[key]['id'], vuln_processed_data[vuln_id])
-    return list(rows.values()), processed_data
+    return list(rows.values()), processed_data, skipped
 
 
 def _merge_repeated_vuln(kept: dict, kept_id: int, repeated: dict):

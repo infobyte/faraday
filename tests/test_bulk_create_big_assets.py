@@ -152,6 +152,22 @@ def test_failed_batch_does_not_lose_the_others(session, workspace, command_dict,
     assert (result['created'], result['vulns_failed']) == (3, 2)
 
 
+@pytest.mark.parametrize('names, created', [(('a', 'bad', 'c', 'd', 'e'), list('acde')),
+                                            (('bad', 'bad', 'c'), ['c'])],
+                         ids=['one in a batch', 'a whole batch'])
+def test_vuln_that_fails_to_be_built_is_the_only_one_lost(session, workspace, command_dict, small_batches,
+                                                         names, created):
+    vulns = make_vulns(*names)
+    for vuln in vulns:
+        if vuln['name'] == 'bad':
+            vuln['type'] = 'not-a-real-type'
+
+    result = bc._create_host(workspace, {'ip': '10.0.0.1', 'vulnerabilities': vulns}, command_dict)
+
+    assert vuln_names(workspace) == created
+    assert (result['created'], result['vulns_failed']) == (len(created), names.count('bad'))
+
+
 def test_task_with_failed_vulns_warns_on_the_command(session, workspace, command, command_dict, fail_second_batch):
     tasks.create_host_task(workspace.id, command_dict, {'ip': '10.0.0.1', 'vulnerabilities': make_vulns(*'abc')})
 

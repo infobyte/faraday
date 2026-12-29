@@ -473,7 +473,17 @@ def _build_vulns_batch(ws, parent, batch, command: dict, create_vuln):
         if key not in rows:
             rows[key] = row
             processed_data.update(vuln_processed_data)
+        else:
+            _merge_repeated_vuln(processed_data[rows[key]['id']], rows[key]['id'], vuln_processed_data[vuln_id])
     return list(rows.values()), processed_data
+
+
+def _merge_repeated_vuln(kept: dict, kept_id: int, repeated: dict):
+    """Keep what a repeated vuln adds, the same as when it comes in a later batch."""
+    for reference in repeated['references']:
+        reference['vulnerability_id'] = kept_id
+        kept['references'].append(reference)
+    kept['credential_ids'].extend(repeated['credential_ids'])
 
 
 def _vuln_unique_key(row: dict) -> tuple:

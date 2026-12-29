@@ -92,6 +92,38 @@ def test_repeated_vuln_is_created_once(session, workspace, command_dict, small_b
     assert vuln_names(workspace) == sorted(set(names))
 
 
+def test_repeated_vuln_keeps_the_references_and_credentials_of_both(session, workspace, command_dict):
+    schema = bc.VulnerabilitySchema()
+    vuln = {'name': 'a', 'desc': 'desc', 'severity': 'high', 'type': 'Vulnerability'}
+    vulns = [schema.load({**vuln,
+                          'refs': [{'name': f'ref {user}', 'type': 'other'}],
+                          'credentials': [{'username': user, 'password': 'secret'}]})
+             for user in ('first', 'second')]
+
+    bc._create_host(workspace, {'ip': '10.0.0.1', 'vulnerabilities': vulns}, command_dict)
+
+    saved = Vulnerability.query.filter_by(workspace_id=workspace.id).one()
+    assert sorted(reference.name for reference in saved.refs) == ['ref first', 'ref second']
+    assert sorted(credential.username for credential in saved.credentials) == ['first', 'second']
+
+
+def test_stats_are_recalculated_for_vulns_of_a_failed_batch(session, command, monkeypatch):
+    recalculated = []
+    monkeypatch.setattr(tasks.calc_vulnerability_stats, 'delay', recalculated.append)
+    monkeypatch.setattr('faraday.server.app.get_debouncer', lambda: SimpleNamespace(debounce=lambda *a, **kw: None))
+
+    tasks.on_success_process_report_task([{'created': 0, 'updated': 0, 'vulns_failed': 2, 'host_id': 1}],
+                                         command_id=command.id)
+
+    assert recalculated == [1]
+
+
+@pytest.mark.parametrize('task', [tasks.process_report_task, tasks.create_host_task], ids=['report', 'host'])
+def test_import_tasks_are_delivered_again_if_their_child_process_dies(task):
+    assert task.acks_late
+    assert task.reject_on_worker_lost
+
+
 def test_repeated_service_vuln_is_created_once(session, workspace, command_dict):
     service = {'name': 'http', 'port': 80, 'protocol': 'tcp', 'status': 'open',
                'vulnerabilities': make_vulns('a', 'a')}

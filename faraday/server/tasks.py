@@ -48,8 +48,8 @@ logger = get_task_logger(__name__)
 
 IMPORT_INCOMPLETE_WARNING = ("Some assets or vulnerabilities could not be imported. "
                              "Check the server logs for details.")
-# A task with acks_late is delivered again if its worker dies while running it. A task
-# that exhausts the memory would otherwise kill the worker forever.
+# Import tasks are delivered again if the worker, or its child process, dies while running
+# them. A task that exhausts the memory would otherwise kill the worker forever.
 MAX_IMPORT_ATTEMPTS = 3
 IMPORT_ATTEMPTS_TTL = 60 * 60 * 24
 
@@ -149,7 +149,8 @@ def on_success_process_report_task(results, command_id=None):
     # Per-batch: per-host vulnerability stats must run for every batch.
     for result in results:
         # A redelivered task finds the vulns it had already created and counts them as updated
-        if result.get('created') or result.get('updated'):
+        # A failed batch may have stored its vulns before failing
+        if result.get('created') or result.get('updated') or result.get('vulns_failed'):
             calc_vulnerability_stats.delay(result['host_id'])
 
     # Debounce the finalization so it runs once per command after all batches settle.
@@ -175,7 +176,7 @@ def on_chord_error(request, exc, *args, **kwargs):
     logger.error(f'Task {request.id} raised error: {exc}')
 
 
-@celery.task(acks_late=True)
+@celery.task(acks_late=True, reject_on_worker_lost=True)
 def process_report_task(workspace_id: int, command: dict, hosts):
     attempts_key = import_attempts_key('report', command['id'], hosts)
     if not count_import_attempt(attempts_key):
@@ -252,7 +253,7 @@ def cleanup_stuck_pipelines():
         logger.exception(f"Failed to cleanup stuck pipelines: {e}")
 
 
-@celery.task(ignore_result=False, acks_late=True)
+@celery.task(ignore_result=False, acks_late=True, reject_on_worker_lost=True)
 def create_host_task(workspace_id, command: dict, host):
     from faraday.server.api.modules.bulk_create import _create_host  # pylint: disable=import-outside-toplevel
     created_objects = {}

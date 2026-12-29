@@ -35,9 +35,23 @@ class CheckedProxyFix(ProxyFix):
             self._warn_if_fewer_proxies(environ)
         return super().__call__(environ, start_response)
 
+    def _get_real_value(self, trusted, value):
+        """Split the header only on commas.
+
+        Werkzeug also honours quotes, so an unclosed one sent by the client would
+        swallow the addresses that the proxies append.
+        """
+        if not (trusted and value):
+            return None
+        values = self._split(value)
+        return values[-trusted] if len(values) >= trusted else None
+
+    @staticmethod
+    def _split(value):
+        return [item.strip() for item in value.split(',') if item.strip()]
+
     def _warn_if_fewer_proxies(self, environ):
-        forwarded_for = environ.get('HTTP_X_FORWARDED_FOR', '')
-        addresses = [address for address in forwarded_for.split(',') if address.strip()]
+        addresses = self._split(environ.get('HTTP_X_FORWARDED_FOR', ''))
         if len(addresses) >= self.x_for:
             return
         self._warned = True

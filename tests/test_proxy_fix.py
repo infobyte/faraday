@@ -82,6 +82,16 @@ def test_warns_once_per_process(warnings_logged):
     assert len(warnings_logged()) == 1
 
 
+@pytest.mark.parametrize('proxies, forwarded_for', [
+    (1, '"9.9.9.9, 198.51.100.7'),
+    (2, '1.2.3.4, "x, 198.51.100.7, 10.251.79.34'),
+])
+def test_an_unclosed_quote_does_not_hide_what_the_proxies_appended(proxies, forwarded_for):
+    middleware = CheckedProxyFix(_wsgi_app, x_for=proxies)
+
+    assert _request(middleware, forwarded_for) == '198.51.100.7'
+
+
 def test_the_connection_address_is_kept_when_the_header_is_short():
     middleware = CheckedProxyFix(_wsgi_app, x_for=2)
 

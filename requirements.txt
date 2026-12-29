@@ -5,7 +5,6 @@ apispec-webframeworks<=0.5.2
 autobahn>=22.7.1
 bcrypt>=3.1.4,<5.0.0
 bidict==0.22.0
-bleach>=4.1.0,<5.0.0
 cbor2>=5.9.0
 celery==5.4.0
 click>=8.0.1

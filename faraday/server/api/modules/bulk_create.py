@@ -479,7 +479,11 @@ def _build_vulns_batch(ws, parent, batch, command: dict, create_vuln):
 
 
 def _merge_repeated_vuln(kept: dict, kept_id: int, repeated: dict):
-    """Keep what a repeated vuln adds, the same as when it comes in a later batch."""
+    """Keep the references and credentials that a repeated vuln adds.
+
+    Everything else, including status and custom_fields, comes from the first one.
+    A repeated vuln in a later batch can still change those two through the upsert.
+    """
     for reference in repeated['references']:
         reference['vulnerability_id'] = kept_id
         kept['references'].append(reference)

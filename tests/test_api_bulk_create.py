@@ -357,7 +357,7 @@ def test_create_existing_host(session, workspace, host):
     host_data_copy = host_data.copy()
     host_data_copy['ip'] = host.ip
     created = bc._create_host(workspace, host_data_copy, command_dict)
-    assert created == {'created': 0, 'host_id': host.id, 'updated': 0}
+    assert created == {'created': 0, 'host_id': host.id, 'updated': 0, 'vulns_failed': 0}
     assert count(Host, workspace) == 1
 
 
@@ -665,8 +665,10 @@ def test_bulk_create_endpoint_with_invalid_vuln_run_date(session, workspace):
     db.session.add(command)
     db.session.commit()
     command_dict = {'id': command.id, 'tool': command.tool, 'user': command.user}
-    with pytest.raises(Exception):
-        bc._create_host(workspace, host_data_copy, command_dict)
+    result = bc._create_host(workspace, host_data_copy, command_dict)
+    # The vuln is skipped and counted, the host is still imported.
+    assert (result['created'], result['vulns_failed']) == (0, 1)
+    assert count(Host, workspace) == 1
 
 
 def test_create_host_ignores_cred(session, workspace):

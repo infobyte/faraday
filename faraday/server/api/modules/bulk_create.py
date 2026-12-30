@@ -18,7 +18,7 @@ from typing import Type
 
 # Related third party imports
 from cvss import CVSS2, CVSS3, CVSS4
-from flask import Blueprint, abort, jsonify, request
+from flask import Blueprint, abort, g, jsonify, request
 from flask_login import current_user
 from marshmallow import (
     Schema,
@@ -77,7 +77,7 @@ from faraday.server.models import (
     db,
     owasp_vulnerability_association,
 )
-from faraday.server.tasks import process_report_task
+from faraday.server.tasks import mark_import_incomplete, process_report_task
 from faraday.server.utils.cvss import (
     get_base_score,
     get_environmental_score,
@@ -102,6 +102,10 @@ from faraday.server.utils.vulns import (
 
 bulk_create_api = Blueprint('bulk_create_api', __name__)
 logger = getLogger(__name__)
+
+# How many vulns are built and inserted at once. Doing all the vulns of a big asset
+# in a single statement exhausts the memory of the worker.
+VULNS_BATCH_SIZE = 1000
 
 
 class VulnerabilitySchema(vulns_base.VulnerabilitySchema):
@@ -320,7 +324,8 @@ def bulk_create(ws: Workspace,
             for host in data['hosts']:
                 logger.info(f"Current size of Message: {_current_size}")
                 _host_size = get_host_size(host)
-                if (_current_size + _host_size) < faraday_server.max_task_message_size:
+                # A host bigger than the limit goes alone, never after an empty message
+                if not _hosts_to_create or (_current_size + _host_size) < faraday_server.max_task_message_size:
                     logger.debug(f"Appending host {host['ip']}")
                     _hosts_to_create.append(host)
                     _current_size += _host_size
@@ -338,7 +343,8 @@ def bulk_create(ws: Workspace,
 
         # just in case celery is not configured
         for host in data['hosts']:
-            _create_host(ws, host, command_dict)
+            if _create_host(ws, host, command_dict)['vulns_failed']:
+                mark_import_incomplete(command_dict['id'])
     else:
         logger.info("No hosts to create")
 
@@ -384,7 +390,7 @@ def _create_host(ws, host_data, command: dict):
     # Remove credentials if any
     host_data.pop('credentials', [])
 
-    created_updated_count = {'created': 0, 'updated': 0, 'host_id': None}
+    created_updated_count = {'created': 0, 'updated': 0, 'vulns_failed': 0, 'host_id': None}
 
     host = None
     try:
@@ -410,35 +416,14 @@ def _create_host(ws, host_data, command: dict):
             _result = _create_service(ws, host, service_data, command)
             created_updated_count['created'] += _result['created']
             created_updated_count['updated'] += _result['updated']
+            created_updated_count['vulns_failed'] += _result['vulns_failed']
 
     start_time_vulns = time()
-    total_vulns = len(_vulns)
-    host_vulns_created = []
-    if total_vulns > 0:
-        logger.debug(f"Needs to create {total_vulns} vulns...")
-        processed_data = {}
-        for vuln_data in _vulns:
-            logger.debug("Creating vulnerability ")
-            logger.debug(vuln_data)
-            host_vuln_dict, vuln_id = _create_hostvuln(ws, host, vuln_data, command)
-
-            updated_processed_data = host_vuln_dict.get(vuln_id, None)
-            if not updated_processed_data:
-                logger.error(f"Vuln data for {vuln_id} not found")
-            logger.debug("UPDATED PROC DATA")
-            logger.debug(updated_processed_data)
-            processed_data.update(host_vuln_dict)
-
-            updated_vuln_data = updated_processed_data.get('vuln_data', None)
-            if not updated_vuln_data:
-                logger.error(f"Vuln data for {vuln_id} not found")
-            logger.debug("UPDATED VULN DATA")
-            logger.debug(updated_vuln_data)
-            host_vulns_created.append(updated_vuln_data)
-
-        _result = insert_vulnerabilities(host_vulns_created, processed_data, workspace_id=ws.id)
-        created_updated_count['created'] += _result['created']
-        created_updated_count['updated'] += _result['updated']
+    if _vulns:
+        logger.debug(f"Needs to create {len(_vulns)} vulns...")
+        _result = _create_vulns(ws, host, _vulns, command, _create_hostvuln)
+        for key in ('created', 'updated', 'vulns_failed'):
+            created_updated_count[key] += _result[key]
 
     logger.debug(f"Host vulnerabilities creation took {time() - start_time_vulns}."
                  f" Created: {created_updated_count['created']}."
@@ -448,6 +433,80 @@ def _create_host(ws, host_data, command: dict):
     logger.debug(f"Create host took {time() - start_time}")
 
     return created_updated_count
+
+
+def _create_vulns(ws, parent, vulns_data, command: dict, create_vuln):
+    """Create the vulns of a host or a service in batches and return the counters.
+
+    A vuln that fails to be built is skipped and a batch that fails to be inserted is
+    discarded. Both are counted in vulns_failed and the rest are still created. Some
+    vulns of a failed batch may be stored if it failed while saving their relationships.
+    """
+    counters = {'created': 0, 'updated': 0, 'vulns_failed': 0}
+    for start in range(0, len(vulns_data), VULNS_BATCH_SIZE):
+        batch = vulns_data[start:start + VULNS_BATCH_SIZE]
+        rows, processed_data, skipped = _build_vulns_batch(ws, parent, batch, command, create_vuln)
+        counters['vulns_failed'] += skipped
+        if not rows:
+            continue
+        try:
+            result = insert_vulnerabilities(rows, processed_data, workspace_id=ws.id)
+        except Exception as e:
+            db.session.rollback()
+            logger.exception("Could not insert a batch of %s vulns", len(rows), exc_info=e)
+            counters['vulns_failed'] += len(rows)
+            continue
+        counters['created'] += result['created']
+        counters['updated'] += result['updated']
+        # flask_sqlalchemy records every statement and its parameters until the app
+        # context ends, which would keep all the batches in memory
+        g.pop('_sqlalchemy_queries', None)
+    return counters
+
+
+def _build_vulns_batch(ws, parent, batch, command: dict, create_vuln):
+    rows = {}
+    processed_data = {}
+    skipped = 0
+    for vuln_data in batch:
+        logger.debug("Creating vulnerability %s", vuln_data)
+        try:
+            vuln_processed_data, vuln_id = create_vuln(ws, parent, vuln_data, command)
+        except Exception as e:
+            # Building a vuln queries the database, so the failure may have left the
+            # transaction aborted
+            db.session.rollback()
+            logger.warning("Skipping vulnerability for %s %s: %s", type(parent).__name__.lower(), parent.id, e)
+            skipped += 1
+            continue
+        row = vuln_processed_data[vuln_id]['vuln_data']
+        # Postgres rejects a statement that upserts the same vuln twice
+        key = _vuln_unique_key(row)
+        if key not in rows:
+            rows[key] = row
+            processed_data.update(vuln_processed_data)
+        else:
+            _merge_repeated_vuln(processed_data[rows[key]['id']], rows[key]['id'], vuln_processed_data[vuln_id])
+    return list(rows.values()), processed_data, skipped
+
+
+def _merge_repeated_vuln(kept: dict, kept_id: int, repeated: dict):
+    """Keep the references and credentials that a repeated vuln adds.
+
+    Everything else, including status and custom_fields, comes from the first one.
+    A repeated vuln in a later batch can still change those two through the upsert.
+    """
+    for reference in repeated['references']:
+        reference['vulnerability_id'] = kept_id
+        kept['references'].append(reference)
+    kept['credential_ids'].extend(repeated['credential_ids'])
+
+
+def _vuln_unique_key(row: dict) -> tuple:
+    """The columns of the unique index of vulns that can differ inside a batch."""
+    columns = ('name', 'description', 'type', 'method', 'parameter_name', 'path', 'website', 'source_code_id')
+    # A missing field is stored as blank, so both are the same vuln
+    return tuple(row.get(column, '') for column in columns)
 
 
 def insert_vulnerabilities(host_vulns_created, processed_data, workspace_id=None):
@@ -694,7 +753,7 @@ def _create_service(ws, host, service_data, command: dict):
     service_data = service_data.copy()
     _vulns = service_data.pop('vulnerabilities', [])
     service_data['host'] = host
-    created_updated_count = {'created': 0, 'updated': 0}
+    created_updated_count = {'created': 0, 'updated': 0, 'vulns_failed': 0}
     # Remove credentials if any
     service_data.pop('credentials', [])
 
@@ -706,31 +765,9 @@ def _create_service(ws, host, service_data, command: dict):
     _create_command_object_for(ws, created, service, command)
 
     start_time_vulns = time()
-    total_service_vulns = len(_vulns)
-    host_vulns_created = []
-    if total_service_vulns > 0:
-        logger.debug(f"Needs to create {total_service_vulns} service vulns...")
-        processed_data = {}
-        for vuln_data in _vulns:
-            logger.debug("Creating vulnerability ")
-            logger.debug(vuln_data)
-            host_vuln_dict, vuln_id = _create_servicevuln(ws, service, vuln_data, command)
-
-            updated_processed_data = host_vuln_dict.get(vuln_id, None)
-            if not updated_processed_data:
-                logger.error(f"Vuln data for {vuln_id} not found")
-            logger.debug("UPDATED PROC DATA")
-            logger.debug(updated_processed_data)
-            processed_data.update(host_vuln_dict)
-
-            updated_vuln_data = updated_processed_data.get('vuln_data', None)
-            if not updated_vuln_data:
-                logger.error(f"Vuln data for {vuln_id} not found")
-            logger.debug("UPDATED VULN DATA")
-            logger.debug(updated_vuln_data)
-            host_vulns_created.append(updated_vuln_data)
-
-        created_updated_count = insert_vulnerabilities(host_vulns_created, processed_data, workspace_id=ws.id)
+    if _vulns:
+        logger.debug(f"Needs to create {len(_vulns)} service vulns...")
+        created_updated_count = _create_vulns(ws, service, _vulns, command, _create_servicevuln)
 
     logger.debug(f"Service vulnerabilities creation took {time() - start_time_vulns}")
 

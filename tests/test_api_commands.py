@@ -65,7 +65,8 @@ class TestListCommandView(ReadWriteAPITests):
                 'import_source',
                 'creator',
                 'metadata',
-                'tasks'
+                'tasks',
+                'warnings'
             ]
             assert command['value']['workspace'] == self.workspace.name
             assert set(object_properties) == set(command['value'].keys())

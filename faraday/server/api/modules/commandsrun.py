@@ -87,7 +87,7 @@ class CommandSchema(AutoSchema):
         model = Command
         fields = ('_id', 'command', 'duration', 'itime', 'ip', 'hostname',
                   'params', 'user', 'creator', 'workspace', 'tool', 'import_source',
-                  'metadata', 'tasks')
+                  'metadata', 'tasks', 'warnings')
 
 
 class CommandView(PaginatedMixin, ReadWriteWorkspacedView):

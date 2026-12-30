@@ -21,7 +21,6 @@ from random import SystemRandom
 
 
 # Related third party imports
-import bleach
 import flask
 import flask_login
 import jwt
@@ -69,6 +68,7 @@ from faraday.server.utils.ping import ping_home_background_task
 from faraday.server.utils.command import run_failed_command_stats_inline
 from faraday.server.utils.reports_processor import reports_manager_background_task
 from faraday.server.utils.invalid_chars import remove_null_characters
+from faraday.server.utils.proxy_fix import CheckedProxyFix
 from faraday.server.utils.logger import LOGGING_HANDLERS
 from faraday.server.websockets.dispatcher import remove_sid
 from faraday.settings import load_settings
@@ -340,9 +340,13 @@ def save_new_agent_creation_token_secret():
 
 
 def request_user_ip():
-    if not request.environ.get('HTTP_X_FORWARDED_FOR'):
-        return request.environ.get('REMOTE_ADDR', None)
-    return request.environ.get('HTTP_X_FORWARDED_FOR', None)
+    """Address of the client, for the audit log.
+
+    X-Forwarded-For is never read here: the client can write anything in it. Behind
+    the proxies trusted with `forwarded_for_index`, ProxyFix has already put the
+    address they report in `remote_addr`.
+    """
+    return request.remote_addr
 
 
 def expire_session(app, user):
@@ -391,7 +395,7 @@ def user_logged_in_successful(app, user):
 
 
 def uia_username_mapper(identity):
-    return bleach.clean(identity, strip=True)
+    return identity
 
 
 def get_prefixed_url(app, url):
@@ -448,6 +452,16 @@ def create_app(db_connection_string=None, testing=None, register_extensions_flag
 
     ui_dir = Path(__file__).parent / 'www'
     app = CustomFlask(__name__, static_folder=ui_dir.as_posix(), static_url_path='/')
+    # Only the client address is taken from the proxies, and only from as many as
+    # are configured: 0 (the default) keeps the address of the connection.
+    app.wsgi_app = CheckedProxyFix(
+        app.wsgi_app,
+        x_for=faraday.server.config.faraday_server.forwarded_for_index,
+        x_proto=0,
+        x_host=0,
+        x_port=0,
+        x_prefix=0,
+    )
 
     @app.errorhandler(404)
     @app.route('/', defaults={'text': ''})

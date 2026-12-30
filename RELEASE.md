@@ -1,6 +1,12 @@
 New features in the latest update
 =====================================
 
+5.26.2 [Dec 30h, 2026]:
+---
+ * [MOD] Remove the unmaintained Bleach dependency. #8584
+ * [FIX] Importing a report with many vulnerabilities in a single asset no longer exhausts the memory or restarts the import forever, and incomplete imports are reported with a warning. #8767
+ * [FIX] Stop trusting a client-supplied X-Forwarded-For in the audit log. Set `forwarded_for_index = 1` behind the nginx of `faraday-manage generate-nginx-config` to log the client address; the server warns when it finds fewer proxies than configured. #8744
+
 5.26.1 [Dec 15h, 2026]:
 ---
  * [MOD] Update dependencies with known vulnerabilities, limit request bodies to `max_content_length_mb` (1 GB by default) and restrict which image formats are decoded for attachments and report logos. #8653

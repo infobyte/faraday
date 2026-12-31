@@ -777,6 +777,37 @@ class TestAgentAPIGeneric(ReadWriteAPITests):
         assert executor2.last_run is None
         assert agent.last_run == executor.last_run
 
+    @mock.patch('faraday.server.api.modules.agent.socketio.emit')
+    def test_run_agent_on_readonly_workspace_is_forbidden(self, emit, test_client, session, csrf_token):
+        agent = AgentFactory.create()
+        agent.sid = "this_is_a_sid"
+        executor = ExecutorFactory.create(agent=agent)
+        writable_workspace = WorkspaceFactory.create()
+        readonly_workspace = WorkspaceFactory.create(readonly=True)
+        session.add(executor)
+        session.commit()
+        payload = {
+            'csrf_token': csrf_token,
+            'executor_data': {
+                "args": {
+                    "param_name": "test"
+                },
+                "executor": executor.name,
+            },
+            "workspaces_names": [writable_workspace.name, readonly_workspace.name]
+        }
+        res = test_client.post(
+            join(self.url(agent), 'run'),
+            json=payload
+        )
+        assert res.status_code == 403
+        workspaces_ids = [writable_workspace.id, readonly_workspace.id]
+        assert Command.query.filter(Command.workspace_id.in_(workspaces_ids)).count() == 0
+        assert AgentExecution.query.filter(AgentExecution.workspace_id.in_(workspaces_ids)).count() == 0
+        assert agent.last_run is None
+        assert executor.last_run is None
+        emit.assert_not_called()
+
     def test_invalid_parameter_type(self, test_client, session, csrf_token):
         agent = AgentFactory.create()
         agent.sid = "this_is_a_sid"

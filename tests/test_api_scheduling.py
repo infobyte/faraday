@@ -11,7 +11,7 @@ import pytest
 from sqlalchemy import text
 
 from faraday.server.api.modules.agents_schedule import AgentsScheduleView
-from faraday.server.models import AgentExecution, AgentsSchedule, CloudAgentsSchedule
+from faraday.server.models import AgentExecution, AgentsSchedule, CloudAgentsSchedule, Command
 from tests.test_api_non_workspaced_base import ReadWriteAPITests
 from tests.factories import (
     AgentScheduleFactory,
@@ -110,6 +110,21 @@ class TestAgentScheduleView(ReadWriteAPITests):
 
         assert res.status_code == 400
         assert AgentExecution.query.filter_by(executor_id=schedule.executor_id).count() == 0
+
+    @mock.patch('faraday.server.api.modules.agents_schedule.socketio.emit')
+    def test_run_schedule_on_readonly_workspace_fails(self, emit, test_client, session):
+        agent = AgentFactory.create(active=True, sid='this_is_a_sid')
+        readonly_workspace = WorkspaceFactory.create(readonly=True)
+        schedule = AgentScheduleFactory.create(executor=ExecutorFactory.create(agent=agent),
+                                               workspaces=[readonly_workspace])
+        session.commit()
+
+        res = test_client.post(join(self.url(schedule), 'run'))
+
+        assert res.status_code == 403
+        assert AgentExecution.query.filter_by(executor_id=schedule.executor_id).count() == 0
+        assert Command.query.filter_by(workspace_id=readonly_workspace.id).count() == 0
+        emit.assert_not_called()
 
     def test_create_schedule_on_a_disabled_executor_fails(self, test_client, session, user):
         executor = ExecutorFactory.create(agent=AgentFactory.create(), enabled=False)

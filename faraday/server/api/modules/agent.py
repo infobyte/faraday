@@ -446,6 +446,8 @@ class AgentView(ReadWriteView, FilterMixin, BulkDeleteMixin):
         data = self._parse_data(AgentRunSchema(unknown=EXCLUDE), request)
         agent = self._get_object(agent_id)
         workspaces = [get_workspace(workspace_name=workspace) for workspace in data['workspaces_names']]
+        if any(workspace.readonly for workspace in workspaces):
+            abort(http.HTTPStatus.FORBIDDEN, "Cannot run agents on read-only workspaces")
         plugins_args = {
             "ignore_info": data.get('ignore_info', False),
             "resolve_hostname": data.get('resolve_hostname', True),

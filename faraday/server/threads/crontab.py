@@ -321,6 +321,16 @@ class AgentsCronItem(CronItem):
                 logger.info(f'Executor {schedule.executor.name} is disabled, skipping schedule {schedule.id}')
                 return False
 
+            workspaces = []
+            for workspace in schedule.workspaces:
+                if workspace.readonly:
+                    logger.warning(f'Skipping read-only workspace {workspace.name} for schedule {schedule.id}')
+                else:
+                    workspaces.append(workspace)
+            if not workspaces:
+                logger.warning(f'No writable workspaces for schedule {schedule.id}, skipping agent execution')
+                return False
+
             schedule.last_run = datetime.datetime.now(datetime.timezone.utc).replace(tzinfo=None)
             db.session.add(schedule)
             logger.info(f"Agent {schedule.executor.agent.name} executed with executor {schedule.executor.name}")
@@ -334,10 +344,10 @@ class AgentsCronItem(CronItem):
                     "args": schedule.parameters,
                     "executor": schedule.executor.name
                 },
-                "workspaces_names": [workspace.name for workspace in schedule.workspaces]
+                "workspaces_names": [workspace.name for workspace in workspaces]
             }
             run_uuid = uuid4()
-            for workspace in schedule.workspaces:
+            for workspace in workspaces:
                 try:
                     command, agent_execution = get_command_and_agent_execution(executor=schedule.executor,
                                                                                workspace=workspace,
@@ -371,7 +381,7 @@ class AgentsCronItem(CronItem):
             message = {
                 "execution_ids": [agent_execution.id for agent_execution in agent_executions],
                 "agent_id": schedule.executor.agent.id,
-                "workspaces": [workspace.name for workspace in schedule.workspaces],
+                "workspaces": [workspace.name for workspace in workspaces],
                 "action": 'RUN',
                 "executor": schedule.executor.name,
                 "args": schedule.parameters,

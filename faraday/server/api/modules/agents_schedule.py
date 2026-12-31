@@ -134,6 +134,8 @@ class AgentsScheduleView(SchedulerView):
             plugin_args["hostname_tag"] = agents_schedule.host_tag.split(",")
 
         workspaces = agents_schedule.workspaces
+        if any(workspace.readonly for workspace in workspaces):
+            abort(http.HTTPStatus.FORBIDDEN, "Cannot run agents on read-only workspaces")
         commands = []
         agent_executions = []
         workspaces_commands = []

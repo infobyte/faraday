@@ -10,7 +10,7 @@ from unittest import mock
 import dateutil.tz
 import pytest
 
-from faraday.server.models import Agent, AgentExecution, AgentsSchedule
+from faraday.server.models import Agent, AgentExecution, AgentsSchedule, Command
 from faraday.server.threads.crontab import RUN_FAILED, AgentsCronItem, CronItem, FaradayCronTab
 from faraday.server.utils.schedules import ONCE_GRACE_PERIOD
 from tests.factories import AgentFactory, AgentScheduleFactory, ExecutorFactory, WorkspaceFactory
@@ -370,6 +370,45 @@ class TestDisabledExecutor:
         assert result is False
         emit.assert_not_called()
         assert AgentExecution.query.filter_by(executor_id=schedule.executor_id).count() == 0
+
+
+class TestReadOnlyWorkspaces:
+
+    @mock.patch('faraday.server.threads.crontab.socketio.emit')
+    def test_readonly_workspaces_are_skipped(self, emit, app, session):
+        agent = AgentFactory.create(active=True)
+        readonly_workspace = WorkspaceFactory.create(readonly=True)
+        writable_workspace = WorkspaceFactory.create()
+        schedule = AgentScheduleFactory.create(executor=ExecutorFactory.create(agent=agent),
+                                               workspaces=[readonly_workspace, writable_workspace])
+        session.commit()
+        with mock.patch.object(Agent, 'is_offline', new_callable=mock.PropertyMock, return_value=False):
+            result = AgentsCronItem(schedule, app=app).run()
+
+        assert result == schedule.id
+        emit.assert_called_once()
+        assert emit.call_args.args[1]['workspaces'] == [writable_workspace.name]
+        assert AgentExecution.query.filter_by(workspace_id=readonly_workspace.id).count() == 0
+        assert AgentExecution.query.filter_by(workspace_id=writable_workspace.id).count() == 1
+        assert Command.query.filter_by(workspace_id=readonly_workspace.id).count() == 0
+        assert Command.query.filter_by(workspace_id=writable_workspace.id).count() == 1
+
+    @mock.patch('faraday.server.threads.crontab.socketio.emit')
+    def test_schedule_with_only_readonly_workspaces_is_not_run(self, emit, app, session):
+        agent = AgentFactory.create(active=True)
+        readonly_workspace = WorkspaceFactory.create(readonly=True)
+        schedule = AgentScheduleFactory.create(executor=ExecutorFactory.create(agent=agent),
+                                               workspaces=[readonly_workspace])
+        session.commit()
+        with mock.patch.object(Agent, 'is_offline', new_callable=mock.PropertyMock, return_value=False):
+            result = AgentsCronItem(schedule, app=app).run()
+
+        assert result is False
+        emit.assert_not_called()
+        assert AgentExecution.query.filter_by(workspace_id=readonly_workspace.id).count() == 0
+        assert Command.query.filter_by(workspace_id=readonly_workspace.id).count() == 0
+        session.expire_all()
+        assert session.get(AgentsSchedule, schedule.id).last_run is None
 
 
 class TestDispatchFailure:
